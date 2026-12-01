@@ -6,6 +6,13 @@
       "repo": "volnaogt-organization/ManagerDataBase",
       "port": 8100,
       "entry": "service.api:app"
+    },
+    {
+      "name": "constructor",
+      "display_name": "Конструктор отчётов",
+      "repo": "volnaogt-organization/ReportPalette-Constructor",
+      "port": 8200,
+      "entry": "service.api:app"
     }
   ]
 }
