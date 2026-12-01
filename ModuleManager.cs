@@ -352,6 +352,12 @@ namespace HotkeyApp
             var launcher = Path.Combine(appDir, "_rp_launch.py");
             File.WriteAllText(launcher, """
                 import os, sys
+                # stdout у модуля без консоли — ANSI-кодовая страница (charmap/cp1251),
+                # в которой нет псевдографики (├ └ ═ и т.п.). Без UTF-8 любой print
+                # с рамкой роняет обработку запроса: 'charmap' codec can't encode.
+                if hasattr(sys.stdout, "reconfigure"):
+                    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+                    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
                 _root = os.path.dirname(os.path.abspath(__file__))
                 sys.path.insert(0, _root)
                 _libs = os.path.join(_root, ".libs")
@@ -376,6 +382,8 @@ namespace HotkeyApp
             };
             psi.Environment["MODULE_ENTRY"] = def.Entry;
             psi.Environment["MODULE_PORT"] = def.Port.ToString();
+            // дублируем UTF-8 через окружение: вдруг print случится до reconfigure в загрузчике
+            psi.Environment["PYTHONIOENCODING"] = "utf-8";
             var ver = GetInstalledVersion(def);
             if (ver != null) psi.Environment["MODULE_VERSION"] = ver;
 
