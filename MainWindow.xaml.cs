@@ -36,9 +36,6 @@ namespace HotkeyApp
         /// <summary>Открыт модальный диалог (файл, лист/столбец) — палитру не прятать.</summary>
         private bool _modalOpen;
 
-        /// <summary>Пользователь навигировал по списку стрелками — Enter берёт выбранный пункт.</summary>
-        private bool _listNavigated;
-
         [DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
@@ -407,8 +404,6 @@ namespace HotkeyApp
                     .Select(i => new PaletteEntry { Label = "▶ " + i.Name, Run = () => LaunchProcess(i.Path, i.Arguments) }));
             }
 
-            _listNavigated = false;
-
             if (items.Count == 0)
             {
                 CommandsList.ItemsSource = null;
@@ -447,13 +442,11 @@ namespace HotkeyApp
                         CommandsList.SelectedIndex =
                             Math.Min(CommandsList.SelectedIndex + 1, CommandsList.Items.Count - 1);
                         CommandsList.ScrollIntoView(CommandsList.SelectedItem);
-                        _listNavigated = true;
                         e.Handled = true;
                         return;
                     case Key.Up:
                         CommandsList.SelectedIndex = Math.Max(CommandsList.SelectedIndex - 1, 0);
                         CommandsList.ScrollIntoView(CommandsList.SelectedItem);
-                        _listNavigated = true;
                         e.Handled = true;
                         return;
                 }
@@ -461,15 +454,20 @@ namespace HotkeyApp
 
             if (e.Key == Key.Enter)
             {
-                // стрелками выбрали пункт списка — выполняем его
-                if (_listNavigated && CommandsList.SelectedItem is PaletteEntry entry)
+                if (_pendingCommand != null)
                 {
-                    _listNavigated = false;
+                    // команда выбрана и ждёт аргументы — Enter отправляет введённое
+                    ExecuteInput(MyTextBox.Text);
+                }
+                else if (CommandsList.SelectedItem is PaletteEntry entry)
+                {
+                    // иначе Enter запускает первый/выбранный пункт списка предложений
                     MyTextBox.Text = "";
                     entry.Run();
                 }
                 else
                 {
+                    // список пуст (совпадений нет) — разбор «сырого» ввода (ДСЕ и т.п.)
                     ExecuteInput(MyTextBox.Text);
                 }
                 e.Handled = true;

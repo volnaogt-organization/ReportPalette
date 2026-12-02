@@ -16,6 +16,7 @@ HTTP-сервис ManagerDataBase — модульная обёртка для R
 import json
 import os
 import threading
+import traceback
 from typing import List
 
 from fastapi import FastAPI, HTTPException
@@ -98,7 +99,10 @@ def _run_locked(fn, *args, **kwargs):
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(500, f"Ошибка при обработке: {e}")
+        # полный traceback — в stdout (палитра пишет его в logs/module.log),
+        # в ответ идёт тип + сообщение, чтобы было видно класс ошибки
+        traceback.print_exc()
+        raise HTTPException(500, f"Ошибка при обработке: {type(e).__name__}: {e}")
     finally:
         _lock.release()
 
@@ -125,19 +129,21 @@ def run(req: RunRequest):
 
 
 def _excel_job(req: ExcelJobRequest, program: int):
-    if not os.path.isfile(req.path_to_excel_file):
-        raise HTTPException(400, f"Файл не найден: {req.path_to_excel_file}")
+    # путь мог прийти с кавычками/пробелами (ручной ввод в палитре)
+    path = (req.path_to_excel_file or "").strip().strip('"').strip("'").strip()
+    if not path or not os.path.isfile(path):
+        raise HTTPException(400, f"Файл не найден: {path}")
 
     def job():
         if program == 4:
             MainLogic().start_semi_automatic_update_report(
-                path_to_excel_file=req.path_to_excel_file,
+                path_to_excel_file=path,
                 user_selected_program=4,
             )
         else:
             # 365 — годовой план; 3 — УП по очередям
             MainLogic.start_copy_report(
-                path_to_excel_file=req.path_to_excel_file,
+                path_to_excel_file=path,
                 user_selected_program=program,
             )
         return {"status": "done", "program": program}
