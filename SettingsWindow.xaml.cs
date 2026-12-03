@@ -424,6 +424,7 @@ namespace HotkeyApp
                 SizeToContent = SizeToContent.WidthAndHeight,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
+                Icon = this.Icon,
                 ResizeMode = ResizeMode.NoResize,
                 Topmost = true
             };
@@ -542,6 +543,7 @@ namespace HotkeyApp
                 SizeToContent = SizeToContent.WidthAndHeight,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
+                Icon = this.Icon,
                 ResizeMode = ResizeMode.NoResize,
                 Topmost = true
             };

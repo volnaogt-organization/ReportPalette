@@ -6,6 +6,7 @@
         SizeToContent="Height"
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
+        Icon="app.ico"
         Background="White"
         Deactivated="Window_Deactivated">
     <!-- Рамка вместо стандартного заголовка окна; перетаскивание — за пустой фон -->
