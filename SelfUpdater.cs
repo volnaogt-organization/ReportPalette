@@ -86,17 +86,26 @@ namespace HotkeyApp
                 info.PageUrl = root.TryGetProperty("html_url", out var h) ? h.GetString() : null;
 
                 if (root.TryGetProperty("assets", out var assets))
+                {
+                    string? fallback = null;
                     foreach (var a in assets.EnumerateArray())
                     {
                         var name = a.TryGetProperty("name", out var n) ? n.GetString() : null;
-                        if (name != null &&
-                            name.StartsWith(AssetPrefix, StringComparison.OrdinalIgnoreCase) &&
-                            name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                        if (name == null ||
+                            !name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        var url = a.GetProperty("browser_download_url").GetString();
+                        // приоритет — ассету по шаблону workflow; любой другой .zip — запасной вариант
+                        if (name.StartsWith(AssetPrefix, StringComparison.OrdinalIgnoreCase))
                         {
-                            info.AssetUrl = a.GetProperty("browser_download_url").GetString();
+                            info.AssetUrl = url;
                             break;
                         }
+                        fallback ??= url;
                     }
+                    info.AssetUrl ??= fallback;
+                }
             }
             catch { /* нет сети/GitHub — обновления нет */ }
             return info;
