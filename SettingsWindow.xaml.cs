@@ -39,6 +39,9 @@ namespace HotkeyApp
         private readonly ObservableCollection<LaunchItem> _launchItems = new();
         private readonly ObservableCollection<ModuleUIRow> _moduleRows = new();
 
+        /// <summary>Пока true — обработчики чекбоксов/комбобокса не сохраняют настройки (идёт инициализация).</summary>
+        private bool _loading = true;
+
         /// <summary>Палитра-владелец; через неё перерегистрируем хоткей и применяем режим окна.</summary>
         private MainWindow? Palette => Owner as MainWindow;
 
@@ -52,11 +55,86 @@ namespace HotkeyApp
 
             HotkeyBox.Text = $"{_settings.HotkeyModifiers}+{_settings.HotkeyKey}";
 
+            RefreshGeneralTab();
+            _loading = false;
+
             Loaded += async (_, _) =>
             {
                 await RefreshModulesAsync();
                 await RefreshAppUpdateAsync();
             };
+        }
+
+        /// <summary>Заполняет контролы вкладки «Общие» из текущих настроек (без срабатывания обработчиков).</summary>
+        private void RefreshGeneralTab()
+        {
+            _loading = true;
+            HotkeyBox.Text = $"{_settings.HotkeyModifiers}+{_settings.HotkeyKey}";
+            ChkTopmost.IsChecked = _settings.Topmost;
+            ChkStayOpen.IsChecked = _settings.StayOpenOnLostFocus;
+            ChkAutostart.IsChecked = _settings.RunAtWindowsStartup;
+            foreach (ComboBoxItem item in DefaultProgramBox.Items)
+                if (item.Tag?.ToString() == _settings.DefaultProgram.ToString())
+                    DefaultProgramBox.SelectedItem = item;
+            _loading = false;
+        }
+
+        // ---------------- Общие: поведение окна / автозапуск / отчёт ----------------
+
+        private void BehaviorCheck_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            _settings.Topmost = ChkTopmost.IsChecked == true;
+            _settings.StayOpenOnLostFocus = ChkStayOpen.IsChecked == true;
+            SaveSettings(); // палитра перечитает настройки и обновит кнопку 📌
+            Palette?.ApplyWindowModeFromSettings();
+        }
+
+        private void Autostart_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading) return;
+            _settings.RunAtWindowsStartup = ChkAutostart.IsChecked == true;
+            SaveSettings();
+            ApplyAutostart(_settings.RunAtWindowsStartup);
+        }
+
+        private void DefaultProgram_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading) return;
+            if (DefaultProgramBox.SelectedItem is ComboBoxItem item &&
+                int.TryParse(item.Tag?.ToString(), out var program))
+            {
+                _settings.DefaultProgram = program;
+                SaveSettings();
+            }
+        }
+
+        private const string AutostartRegKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+        private const string AutostartValueName = "ReportPalette";
+
+        /// <summary>
+        /// Прописывает/убирает программу в автозагрузке текущего пользователя
+        /// (HKCU\...\Run). Вызывается из чекбокса, после импорта настроек и
+        /// при старте приложения — чтобы реестр не расходился с конфигом.
+        /// </summary>
+        public static void ApplyAutostart(bool enable)
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(AutostartRegKey, writable: true);
+                if (key == null) return;
+                if (enable)
+                {
+                    var exe = Environment.ProcessPath;
+                    if (!string.IsNullOrEmpty(exe))
+                        key.SetValue(AutostartValueName, $"\"{exe}\"");
+                }
+                else
+                {
+                    key.DeleteValue(AutostartValueName, throwOnMissingValue: false);
+                }
+            }
+            catch { /* нет прав или реестр недоступен — просто не применяем */ }
         }
 
         // ---------------- Обновление программы ----------------
@@ -265,6 +343,9 @@ namespace HotkeyApp
                 _launchItems.Clear();
                 foreach (var i in _settings.LaunchItems) _launchItems.Add(i);
 
+                RefreshGeneralTab(); // хоткей, поведение окна, автозапуск, отчёт
+                ApplyAutostart(_settings.RunAtWindowsStartup);
+
                 Palette?.ReloadSettings();
                 Palette?.ApplyWindowModeFromSettings();
                 Palette?.ReregisterHotkey();
@@ -343,6 +424,7 @@ namespace HotkeyApp
                 SizeToContent = SizeToContent.WidthAndHeight,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
+                Icon = this.Icon,
                 ResizeMode = ResizeMode.NoResize,
                 Topmost = true
             };
@@ -461,6 +543,7 @@ namespace HotkeyApp
                 SizeToContent = SizeToContent.WidthAndHeight,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
+                Icon = this.Icon,
                 ResizeMode = ResizeMode.NoResize,
                 Topmost = true
             };
