@@ -63,6 +63,10 @@ namespace HotkeyApp
 
             ApplyWindowModeFromSettings();
 
+            // Автозагрузка: приводим реестр в соответствие с настройкой
+            // (могла быть импортирована хеш-строкой или сброшена вручную)
+            SettingsWindow.ApplyAutostart(_settings.RunAtWindowsStartup);
+
             // Значок в трее: доступ к палитре, даже если хоткей занят/не зарегистрировался
             _tray = new TrayIconService();
             _tray.Install(ShowPalette, OpenSettings, () => Close());
