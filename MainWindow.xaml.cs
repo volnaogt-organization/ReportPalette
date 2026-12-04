@@ -40,6 +40,11 @@ namespace HotkeyApp
         /// <summary>Открыт модальный диалог (файл, лист/столбец) — палитру не прятать.</summary>
         private bool _modalOpen;
 
+        /// <summary>Пользователь навигировал по списку стрелками — Enter берёт выбранный пункт.</summary>
+        private bool _listNavigated;
+
+        private bool _isDragging; // чтобы окно не пряталось во время переноса файла (drag-and-drop)
+
         [DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
