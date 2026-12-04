@@ -116,10 +116,10 @@ namespace HotkeyApp
         private void PillOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_appearanceInit) return;
+            if (!IsLoaded) return; 
             ApplyIslandAppearance(pillOpacity: e.NewValue / 100.0);
             SaveIslandSettings(s => s.IslandPillOpacity = e.NewValue / 100.0);
-            if (!IsLoaded) return; 
-            ApplyIslandAppearance();
+            
         }
 
         private void ExpandedOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
