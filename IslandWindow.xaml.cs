@@ -84,6 +84,7 @@ namespace HotkeyApp
             _clockTimer.Tick += (_, _) => TickClock();
             _clockTimer.Start();
             TickClock();
+            InitAppearance();
 
             Loaded += (_, _) => RestorePosition();
             SizeChanged += (_, _) => { if (!_userPositioned) CenterTop(); };
@@ -97,7 +98,6 @@ namespace HotkeyApp
             var day = now.ToString("ddd", new CultureInfo("ru-RU"));
             var text = $"{char.ToUpper(day[0])}{day.Substring(1)} {now:HH:mm}";
             ClockText.Text = text;
-            ExpandedClock.Text = text;
 
             SampleSystem(); // дельты ЦП считаются между тиками — сэмплим всегда
             if (SystemPage.Visibility == Visibility.Visible)
@@ -241,6 +241,7 @@ namespace HotkeyApp
             if (ExpandedPanel.Visibility != Visibility.Visible)
             {
                 ExpandedPanel.Visibility = Visibility.Visible;
+                ApplyIslandAppearance(); // у раскрытого окна свой цвет/прозрачность
                 AnimateOpen();
             }
         }
@@ -276,6 +277,7 @@ namespace HotkeyApp
                 ExpandedPanel.Visibility = Visibility.Collapsed;
                 ExpandedPanel.BeginAnimation(OpacityProperty, null);
                 ExpandedPanel.Opacity = 1;
+                ApplyIslandAppearance(); // обратно к оформлению свёрнутой таблетки
             };
             ExpandedPanel.BeginAnimation(OpacityProperty, fade);
         }

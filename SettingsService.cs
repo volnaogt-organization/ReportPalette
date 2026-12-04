@@ -106,6 +106,19 @@ namespace HotkeyApp
         /// <summary>Напоминания с вкладки «Календарь» острова.</summary>
         [JsonPropertyName("islandReminders")] public List<IslandReminder> IslandReminders { get; set; } = new();
 
+        /// <summary>Цвет фона таблетки (hex) и её непрозрачность (0.3–1.0).</summary>
+        [JsonPropertyName("islandPillColor")] public string IslandPillColor { get; set; } = "#252525";
+        [JsonPropertyName("islandPillOpacity")] public double IslandPillOpacity { get; set; } = 0.9;
+
+        /// <summary>Цвет фона раскрытого острова (hex) и его непрозрачность.</summary>
+        [JsonPropertyName("islandExpandedColor")] public string IslandExpandedColor { get; set; } = "#252525";
+        [JsonPropertyName("islandExpandedOpacity")] public double IslandExpandedOpacity { get; set; } = 0.96;
+
+        /// <summary>Позиция и закрепление окна калькулятора.</summary>
+        [JsonPropertyName("calcLeft")] public double? CalcLeft { get; set; }
+        [JsonPropertyName("calcTop")] public double? CalcTop { get; set; }
+        [JsonPropertyName("calcTopmost")] public bool CalcTopmost { get; set; } = false;
+
         /// <summary>Версия схемы конфига. Отсутствие поля при загрузке = v1.</summary>
         [JsonPropertyName("version")] public int Version { get; set; } = 2;
         [JsonPropertyName("backendUrl")] public string BackendUrl { get; set; } = "http://127.0.0.1:8000/";
