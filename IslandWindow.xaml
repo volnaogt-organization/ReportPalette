@@ -15,12 +15,15 @@
             MouseLeftButtonUp="Pill_MouseLeftButtonUp"
             MouseMove="Pill_MouseMove">
         <StackPanel>
-            <!-- Свернутое состояние -->
+            <!-- Свернутое состояние: статус-точка, часы и день недели,
+                 индикатор работающего скрипта -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="DotText" Text="●" Foreground="#FF4CAF50"
                            FontSize="10" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                <TextBlock Text="ReportPalette" Foreground="White" FontSize="13"
+                <TextBlock x:Name="ClockText" Text="--:--" Foreground="White" FontSize="13"
                            VerticalAlignment="Center"/>
+                <TextBlock x:Name="BusyText" Text="⠋" Foreground="#FFFFC107" FontSize="13"
+                           VerticalAlignment="Center" Margin="7,0,0,0" Visibility="Collapsed"/>
                 <TextBlock x:Name="IdleHintText" Text="  ·  перетащите сюда Excel с ДСЕ"
                            Foreground="#80FFFFFF" FontSize="11" VerticalAlignment="Center"/>
             </StackPanel>

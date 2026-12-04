@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -37,6 +38,16 @@ namespace HotkeyApp
         private string? _lastResultFile;
 
         private readonly DispatcherTimer _collapseTimer;
+        private readonly DispatcherTimer _clockTimer;
+
+        // Индикатор «идёт скрипт»: счётчик активных команд + кадр спиннера
+        private int _busyCount;
+        private int _spinIndex;
+        // После ошибки точка остаётся красной, пока пользователь не раскроет
+        // таблетку и не увидит причину
+        private bool _hasError;
+        private static readonly string[] SpinFrames =
+            { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" };
 
         // Перетаскивание самой таблетки: клик отличаем от драга по порогу сдвига
         private Point _pressPoint;
@@ -54,8 +65,68 @@ namespace HotkeyApp
             _collapseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
             _collapseTimer.Tick += (_, _) => { _collapseTimer.Stop(); Collapse(); };
 
+            // Часы в свёрнутой таблетке: тик раз в секунду — заодно крутит
+            // спиннер, пока выполняется команда модуля
+            _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _clockTimer.Tick += (_, _) => TickClock();
+            _clockTimer.Start();
+            TickClock();
+
             Loaded += (_, _) => RestorePosition();
             SizeChanged += (_, _) => { if (!_userPositioned) CenterTop(); };
+        }
+
+        // ---------------- Часы и индикатор работы ----------------
+
+        private void TickClock()
+        {
+            var now = DateTime.Now;
+            var day = now.ToString("ddd", new CultureInfo("ru-RU"));
+            ClockText.Text = $"{char.ToUpper(day[0])}{day.Substring(1)} {now:HH:mm}";
+
+            if (_busyCount > 0)
+            {
+                _spinIndex = (_spinIndex + 1) % SpinFrames.Length;
+                BusyText.Text = SpinFrames[_spinIndex];
+            }
+        }
+
+        /// <summary>Начало/конец работы скрипта: жёлтая точка + спиннер
+        /// в свёрнутой таблетке. Счётчик — вложенные запуски не гаснут раньше времени.</summary>
+        private void BeginBusy()
+        {
+            _busyCount++;
+            BusyText.Visibility = Visibility.Visible;
+            ApplyDotColor();
+        }
+
+        private void EndBusy()
+        {
+            if (_busyCount > 0) _busyCount--;
+            if (_busyCount == 0)
+            {
+                BusyText.Visibility = Visibility.Collapsed;
+                ApplyDotColor();
+            }
+        }
+
+        /// <summary>Цвет точки: янтарный — идёт работа, красный — была ошибка,
+        /// зелёный — всё спокойно.</summary>
+        private void ApplyDotColor()
+        {
+            var rgb = _busyCount > 0 ? (0xFF, 0xC1, 0x07)
+                    : _hasError       ? (0xF4, 0x43, 0x36)
+                    :                   (0x4C, 0xAF, 0x50);
+            DotText.Foreground = new SolidColorBrush(
+                Color.FromRgb((byte)rgb.Item1, (byte)rgb.Item2, (byte)rgb.Item3));
+        }
+
+        /// <summary>Отметить сбой: точка станет красной (или сразу, или когда
+        /// закончится работа) и останется такой до раскрытия таблетки.</summary>
+        private void SetError(bool value)
+        {
+            _hasError = value;
+            ApplyDotColor();
         }
 
         /// <summary>Перечитывает команды из манифестов модулей (после установки/обновления).</summary>
@@ -156,6 +227,7 @@ namespace HotkeyApp
             }
             ActionPanel.Children.Clear();
             OpenResultButton.Visibility = _lastResultFile != null ? Visibility.Visible : Visibility.Collapsed;
+            SetError(false); // пользователь раскрыл таблетку — причину сбоя увидел
             Expand("Перетащите на остров Excel-файл с ДСЕ — выберите отчёт.\n" +
                    "Файл сначала копируется в папку из ⚙ настроек острова.");
             RefreshShelf();
@@ -235,6 +307,7 @@ namespace HotkeyApp
             try { file = CopyToInbox(dropped); }
             catch (Exception ex)
             {
+                SetError(true);
                 Expand($"Не удалось сохранить файл:\n{ex.Message}");
                 ScheduleCollapse();
                 return;
@@ -330,6 +403,7 @@ namespace HotkeyApp
                 }
                 catch (Exception ex)
                 {
+                    SetError(true);
                     Expand($"[{cmd.Title}] не удалось прочитать файл:\n{ex.Message}");
                     ScheduleCollapse();
                     return;
@@ -342,6 +416,7 @@ namespace HotkeyApp
                 }
 
                 Expand($"[{cmd.Title}] читаю столбец «{pick.Value.Sheet}»…");
+                BeginBusy();
                 try
                 {
                     var json = await ClientFor(cmd.ModuleName).PostAsync(
@@ -367,8 +442,13 @@ namespace HotkeyApp
                 }
                 catch (Exception ex)
                 {
+                    SetError(true);
                     Expand($"[{cmd.Title}] ошибка чтения столбца:\n{ex.Message}");
                     ScheduleCollapse();
+                }
+                finally
+                {
+                    EndBusy();
                 }
             }
             else // file
@@ -382,6 +462,7 @@ namespace HotkeyApp
         {
             Expand($"⏳ [{cmd.Title}] выполняется…");
             _collapseTimer.Stop();
+            BeginBusy();
             try
             {
                 var json = await ClientFor(cmd.ModuleName)
@@ -393,7 +474,12 @@ namespace HotkeyApp
             }
             catch (Exception ex)
             {
+                SetError(true);
                 Expand($"✗ [{cmd.Title}] ошибка:\n{ex.Message}");
+            }
+            finally
+            {
+                EndBusy();
             }
             ScheduleCollapse();
         }
