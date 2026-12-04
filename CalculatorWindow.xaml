@@ -6,6 +6,28 @@
         Width="260" SizeToContent="Height" ShowInTaskbar="False"
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
+        <!-- Тёмная круглая кнопка — умолчание (шапка: 📌 ✕) -->
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="8" Background="Transparent"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Клавиша калькулятора: скруглённая тёмная; Tag="Accent" — зелёная («=») -->
         <Style x:Key="CalcKey" TargetType="Button">
             <Setter Property="FontSize" Value="16"/>

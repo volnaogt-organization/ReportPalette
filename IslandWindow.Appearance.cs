@@ -9,6 +9,9 @@ namespace HotkeyApp
     /// <summary>
     /// Внешний вид острова: цвет и прозрачность таблетки и раскрытого окна
     /// (вкладка «Настройки»), запуск отдельного окна калькулятора.
+    /// Ползунки применяются вживую на каждом движении, а сохраняются
+    /// только когда пользователь отпустил бегунок — иначе конфиг писался
+    /// бы на диск десятки раз в секунду.
     /// </summary>
     public partial class IslandWindow
     {
@@ -18,35 +21,43 @@ namespace HotkeyApp
             "#252525", "#101010", "#1E3A5F", "#2D1B4E", "#1B4332", "#4A2020", "#3A3A3A"
         };
 
-        // Пока true, обработчики слайдеров не сохраняют значения (идёт инициализация)
+        // Пока true, обработчики слайдеров не срабатывают (идёт инициализация)
         private bool _appearanceInit;
 
         private CalculatorWindow? _calc;
 
-        /// <summary>Вызывается из конструктора: собрать свотчи и выставить слайдеры.</summary>
+        /// <summary>Вызывается из конструктора: собрать свотчи, выставить
+        /// слайдеры, подписать сохранение на отпускание бегунка.</summary>
         private void InitAppearance()
         {
             BuildSwatches(PillColors, isPill: true);
             BuildSwatches(ExpandedColors, isPill: false);
 
             _appearanceInit = true;
-            var s = SettingsService.Load();
-            PillOpacity.Value = Math.Clamp(s.IslandPillOpacity, 0.3, 1.0) * 100;
-            ExpandedOpacity.Value = Math.Clamp(s.IslandExpandedOpacity, 0.3, 1.0) * 100;
+            PillOpacity.Value = Math.Clamp(_settings.IslandPillOpacity, 0.3, 1.0) * 100;
+            ExpandedOpacity.Value = Math.Clamp(_settings.IslandExpandedOpacity, 0.3, 1.0) * 100;
             _appearanceInit = false;
+
+            PillOpacity.PreviewMouseLeftButtonUp += (_, _) =>
+                SaveIslandSettings(s => s.IslandPillOpacity = PillOpacity.Value / 100.0);
+            ExpandedOpacity.PreviewMouseLeftButtonUp += (_, _) =>
+                SaveIslandSettings(s => s.IslandExpandedOpacity = ExpandedOpacity.Value / 100.0);
 
             ApplyIslandAppearance();
         }
 
         /// <summary>Применяет цвет и прозрачность к таблетке: у свёрнутого
-        /// и раскрытого состояния — свои настройки.</summary>
-        private void ApplyIslandAppearance()
+        /// и раскрытого состояния — свои настройки. Параметры-переопределения —
+        /// для живого применения во время движения ползунка, до сохранения.</summary>
+        private void ApplyIslandAppearance(double? pillOpacity = null, double? expandedOpacity = null)
         {
-            var s = SettingsService.Load();
             bool expanded = ExpandedPanel.Visibility == Visibility.Visible;
-            var hex = expanded ? s.IslandExpandedColor : s.IslandPillColor;
+            var hex = expanded ? _settings.IslandExpandedColor : _settings.IslandPillColor;
             var opacity = Math.Clamp(
-                expanded ? s.IslandExpandedOpacity : s.IslandPillOpacity, 0.3, 1.0);
+                expanded
+                    ? expandedOpacity ?? _settings.IslandExpandedOpacity
+                    : pillOpacity ?? _settings.IslandPillOpacity,
+                0.3, 1.0);
             try
             {
                 var color = (Color)ColorConverter.ConvertFromString(hex);
@@ -54,8 +65,8 @@ namespace HotkeyApp
             }
             catch { /* некорректный hex в конфиге — оставляем как есть */ }
 
-            UpdateSwatchSelection(PillColors, s.IslandPillColor);
-            UpdateSwatchSelection(ExpandedColors, s.IslandExpandedColor);
+            UpdateSwatchSelection(PillColors, _settings.IslandPillColor);
+            UpdateSwatchSelection(ExpandedColors, _settings.IslandExpandedColor);
         }
 
         private void BuildSwatches(StackPanel host, bool isPill)
@@ -101,18 +112,17 @@ namespace HotkeyApp
             }
         }
 
+        // Во время движения — только живое применение; сохранение — на MouseUp выше
         private void PillOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_appearanceInit) return;
-            SaveIslandSettings(s => s.IslandPillOpacity = e.NewValue / 100.0);
-            ApplyIslandAppearance();
+            ApplyIslandAppearance(pillOpacity: e.NewValue / 100.0);
         }
 
         private void ExpandedOpacity_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_appearanceInit) return;
-            SaveIslandSettings(s => s.IslandExpandedOpacity = e.NewValue / 100.0);
-            ApplyIslandAppearance();
+            ApplyIslandAppearance(expandedOpacity: e.NewValue / 100.0);
         }
 
         // ---------------- Калькулятор ----------------
