@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -19,7 +20,7 @@ namespace HotkeyApp
     /// «Остров» — таблетка сверху экрана (идея в духе Dynamic Island):
     /// всегда на виду, принимает drag-and-drop файлов с рабочего стола
     /// и из Проводника. Локальный файл копируется в папку острова (задаётся
-    /// в ⚙ настройках острова), сетевой (UNC/сетевой диск) — только после
+    /// на вкладке «Настройки»), сетевой (UNC/сетевой диск) — только после
     /// вопроса: копия или ярлык. Сохранённые файлы лежат на «полке» в раскрытой
     /// таблетке — открыть или удалить в один клик. Дальше по типу файла:
     /// Excel с ДСЕ — выбор отчёта и столбца, прочие — команды модулей с вводом
@@ -40,14 +41,15 @@ namespace HotkeyApp
         private readonly DispatcherTimer _collapseTimer;
         private readonly DispatcherTimer _clockTimer;
 
-        // Индикатор «идёт скрипт»: счётчик активных команд + кадр спиннера
+        // Индикатор «идёт скрипт»: счётчик активных команд, кольцо крутит
+        // WPF-анимация, пока счётчик больше нуля
         private int _busyCount;
-        private int _spinIndex;
         // После ошибки точка остаётся красной, пока пользователь не раскроет
         // таблетку и не увидит причину
         private bool _hasError;
-        private static readonly string[] SpinFrames =
-            { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" };
+        // Защита от гонки анимаций сворачивания: устаревший fade-out не должен
+        // скрыть уже заново открытую таблетку
+        private int _collapseSeq;
 
         // Перетаскивание самой таблетки: клик отличаем от драга по порогу сдвига
         private Point _pressPoint;
@@ -63,7 +65,18 @@ namespace HotkeyApp
             RefreshCommands();
 
             _collapseTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(12) };
-            _collapseTimer.Tick += (_, _) => { _collapseTimer.Stop(); Collapse(); };
+            _collapseTimer.Tick += (_, _) =>
+            {
+                _collapseTimer.Stop();
+                // Не сворачиваемся, пока идёт работа, курсор над островом
+                // или открыт его диалог (выбор столбца, сетевой файл)
+                if (_busyCount > 0 || IsMouseOver || OwnedWindows.Count > 0)
+                {
+                    ScheduleCollapse(2);
+                    return;
+                }
+                Collapse();
+            };
 
             // Часы в свёрнутой таблетке: тик раз в секунду — заодно крутит
             // спиннер, пока выполняется команда модуля
@@ -82,21 +95,23 @@ namespace HotkeyApp
         {
             var now = DateTime.Now;
             var day = now.ToString("ddd", new CultureInfo("ru-RU"));
-            ClockText.Text = $"{char.ToUpper(day[0])}{day.Substring(1)} {now:HH:mm}";
-
-            if (_busyCount > 0)
-            {
-                _spinIndex = (_spinIndex + 1) % SpinFrames.Length;
-                BusyText.Text = SpinFrames[_spinIndex];
-            }
+            var text = $"{char.ToUpper(day[0])}{day.Substring(1)} {now:HH:mm}";
+            ClockText.Text = text;
+            ExpandedClock.Text = text;
         }
 
-        /// <summary>Начало/конец работы скрипта: жёлтая точка + спиннер
-        /// в свёрнутой таблетке. Счётчик — вложенные запуски не гаснут раньше времени.</summary>
+        /// <summary>Начало/конец работы скрипта: янтарная точка + вращающееся
+        /// кольцо в свёрнутой таблетке. Счётчик — вложенные запуски не гаснут
+        /// раньше времени.</summary>
         private void BeginBusy()
         {
             _busyCount++;
-            BusyText.Visibility = Visibility.Visible;
+            BusyRing.Visibility = Visibility.Visible;
+            BusyRingSpin.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(900))
+                {
+                    RepeatBehavior = RepeatBehavior.Forever
+                });
             ApplyDotColor();
         }
 
@@ -105,7 +120,8 @@ namespace HotkeyApp
             if (_busyCount > 0) _busyCount--;
             if (_busyCount == 0)
             {
-                BusyText.Visibility = Visibility.Collapsed;
+                BusyRingSpin.BeginAnimation(RotateTransform.AngleProperty, null);
+                BusyRing.Visibility = Visibility.Collapsed;
                 ApplyDotColor();
             }
         }
@@ -191,10 +207,25 @@ namespace HotkeyApp
                 _userPositioned = true;
                 SaveIslandSettings(s => { s.IslandLeft = Left; s.IslandTop = Top; });
             }
-            else
-            {
-                ToggleExpand();
-            }
+            // простой клик ничего не переключает: остров открывается по наведению,
+            // сворачивается, когда курсор ушёл
+        }
+
+        /// <summary>Наведение курсора — остров раскрывается (как в Atoll).
+        /// Не срабатывает с зажатой кнопкой мыши, чтобы не мешать перетаскиванию.</summary>
+        private void Pill_MouseEnter(object sender, MouseEventArgs e)
+        {
+            _collapseTimer.Stop();
+            if (ExpandedPanel.Visibility != Visibility.Visible &&
+                Mouse.LeftButton != MouseButtonState.Pressed)
+                OpenIsland();
+        }
+
+        /// <summary>Курсор ушёл — мягко сворачиваемся с небольшой задержкой.</summary>
+        private void Window_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (ExpandedPanel.Visibility == Visibility.Visible)
+                ScheduleCollapse(1.0);
         }
 
         // ---------------- Свёрнуто / развёрнуто ----------------
@@ -202,36 +233,81 @@ namespace HotkeyApp
         private void Expand(string status)
         {
             StatusText.Text = status;
-            ExpandedPanel.Visibility = Visibility.Visible;
+            if (ExpandedPanel.Visibility != Visibility.Visible)
+            {
+                ExpandedPanel.Visibility = Visibility.Visible;
+                AnimateOpen();
+            }
+        }
+
+        /// <summary>Мягкое появление: всплытие снизу + проявление.</summary>
+        private void AnimateOpen()
+        {
+            _collapseSeq++; // отменяет незавершённый fade-out
+            ExpandedPanel.BeginAnimation(OpacityProperty, null);
+            ExpandShift.BeginAnimation(TranslateTransform.YProperty, null);
+            ExpandedPanel.Opacity = 0;
+            ExpandShift.Y = -6;
+            ExpandedPanel.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(1, TimeSpan.FromMilliseconds(160)));
+            ExpandShift.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(0, TimeSpan.FromMilliseconds(200))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
         }
 
         private void Collapse()
         {
-            ExpandedPanel.Visibility = Visibility.Collapsed;
             ActionPanel.Children.Clear();
             ShelfList.Children.Clear();
+            if (ExpandedPanel.Visibility != Visibility.Visible) return;
+
+            int seq = ++_collapseSeq;
+            var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110));
+            fade.Completed += (_, _) =>
+            {
+                if (seq != _collapseSeq) return; // уже открыли заново
+                ExpandedPanel.Visibility = Visibility.Collapsed;
+                ExpandedPanel.BeginAnimation(OpacityProperty, null);
+                ExpandedPanel.Opacity = 1;
+            };
+            ExpandedPanel.BeginAnimation(OpacityProperty, fade);
         }
 
-        private void ScheduleCollapse()
+        private void ScheduleCollapse(double seconds = 12)
         {
             _collapseTimer.Stop();
+            _collapseTimer.Interval = TimeSpan.FromSeconds(seconds);
             _collapseTimer.Start();
         }
 
-        private void ToggleExpand()
+        /// <summary>Стандартное раскрытие по наведению: вкладка «Задача»
+        /// с подсказкой, полка обновлена, настройки заполнены.</summary>
+        private void OpenIsland()
         {
-            if (ExpandedPanel.Visibility == Visibility.Visible)
-            {
-                Collapse();
-                return;
-            }
             ActionPanel.Children.Clear();
             OpenResultButton.Visibility = _lastResultFile != null ? Visibility.Visible : Visibility.Collapsed;
             SetError(false); // пользователь раскрыл таблетку — причину сбоя увидел
+            TabTask.IsChecked = true;
+            InboxBox.Text = CurrentInboxDir();
             Expand("Перетащите на остров Excel-файл с ДСЕ — выберите отчёт.\n" +
-                   "Файл сначала копируется в папку из ⚙ настроек острова.");
+                   "Файл сначала копируется в папку из настроек острова.");
             RefreshShelf();
             ScheduleCollapse();
+        }
+
+        // ---------------- Вкладки развёрнутого вида ----------------
+
+        private void Tab_Checked(object sender, RoutedEventArgs e)
+        {
+            if (TaskPage == null) return; // выстреливает ещё при InitializeComponent
+            TaskPage.Visibility = TabTask.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            FilesPage.Visibility = TabFiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SettingsPage.Visibility = TabSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+            if (TabFiles.IsChecked == true) RefreshShelf();
+            if (TabSettings.IsChecked == true) InboxBox.Text = CurrentInboxDir();
         }
 
         // ---------------- Drag-and-drop файлов ----------------
@@ -302,7 +378,7 @@ namespace HotkeyApp
             }
 
             // В первую очередь сохраняем файл в папку пользователя
-            // (задаётся в настройках острова, кнопка ⚙ в раскрытой таблетке)
+            // (задаётся на вкладке «Настройки» раскрытой таблетки)
             string file;
             try { file = CopyToInbox(dropped); }
             catch (Exception ex)
@@ -695,7 +771,16 @@ namespace HotkeyApp
             }
             catch { files = new List<FileInfo>(); }
 
-            ShelfPanel.Visibility = files.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (files.Count == 0)
+            {
+                ShelfList.Children.Add(new TextBlock
+                {
+                    Text = "Пока пусто — перетащите файл на остров",
+                    Foreground = new SolidColorBrush(Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF)),
+                    FontSize = 11,
+                    Margin = new Thickness(4)
+                });
+            }
             foreach (var f in files)
                 ShelfList.Children.Add(BuildShelfItem(f.FullName, f.Name));
         }
@@ -834,79 +919,24 @@ namespace HotkeyApp
             }
         }
 
-        // ---------------- Настройки острова ----------------
+        // ---------------- Настройки острова (вкладка «Настройки») ----------------
 
-        private void IslandSettingsButton_Click(object sender, RoutedEventArgs e)
+        private void BrowseInbox_Click(object sender, RoutedEventArgs e)
         {
-            _collapseTimer.Stop(); // не сворачиваться, пока открыт диалог
-
-            var panel = new StackPanel { Margin = new Thickness(12) };
-            panel.Children.Add(new TextBlock
+            using var dlg = new System.Windows.Forms.FolderBrowserDialog
             {
-                Text = "Папка для перенесённых на остров файлов:",
-                Margin = new Thickness(0, 0, 0, 5)
-            });
-
-            var tb = new TextBox { Text = CurrentInboxDir(), MinWidth = 340 };
-            var browse = new Button { Content = "Обзор…", Margin = new Thickness(6, 0, 0, 0) };
-            var row = new DockPanel();
-            DockPanel.SetDock(browse, Dock.Right);
-            row.Children.Add(browse);
-            row.Children.Add(tb);
-            panel.Children.Add(row);
-            panel.Children.Add(new TextBlock
-            {
-                Text = "Файл, перенесённый на остров, сначала копируется сюда,\n" +
-                       "отчёт строится уже по копии.",
-                Foreground = Brushes.Gray,
-                FontSize = 11,
-                Margin = new Thickness(0, 6, 0, 0)
-            });
-
-            var win = new Window
-            {
-                Title = "Настройки острова",
-                Content = panel,
-                SizeToContent = SizeToContent.WidthAndHeight,
-                WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
-                ResizeMode = ResizeMode.NoResize,
-                Topmost = true
+                SelectedPath = InboxBox.Text,
+                Description = "Папка для перенесённых файлов"
             };
+            if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                InboxBox.Text = dlg.SelectedPath;
+        }
 
-            browse.Click += (_, _) =>
-            {
-                using var dlg = new System.Windows.Forms.FolderBrowserDialog
-                {
-                    SelectedPath = tb.Text,
-                    Description = "Папка для перенесённых файлов"
-                };
-                if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                    tb.Text = dlg.SelectedPath;
-            };
-
-            var buttons = new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                HorizontalAlignment = HorizontalAlignment.Right,
-                Margin = new Thickness(0, 12, 0, 0)
-            };
-            var ok = new Button
-            {
-                Content = "Сохранить", IsDefault = true,
-                MinWidth = 80, Margin = new Thickness(0, 0, 8, 0)
-            };
-            ok.Click += (_, _) => { win.DialogResult = true; };
-            buttons.Children.Add(ok);
-            buttons.Children.Add(new Button { Content = "Отмена", IsCancel = true, MinWidth = 80 });
-            panel.Children.Add(buttons);
-
-            if (win.ShowDialog() == true)
-            {
-                SaveIslandSettings(s => s.IslandInboxDir = tb.Text.Trim());
-                Expand($"Папка для перенесённых файлов:\n{CurrentInboxDir()}");
-            }
-            ScheduleCollapse();
+        private void SaveInbox_Click(object sender, RoutedEventArgs e)
+        {
+            SaveIslandSettings(s => s.IslandInboxDir = InboxBox.Text.Trim());
+            TabTask.IsChecked = true;
+            Expand($"Папка для перенесённых файлов:\n{CurrentInboxDir()}");
         }
     }
 }

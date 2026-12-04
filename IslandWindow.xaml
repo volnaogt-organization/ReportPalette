@@ -6,54 +6,132 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         SizeToContent="WidthAndHeight"
         AllowDrop="True"
+        MouseLeave="Window_MouseLeave"
         DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop">
-    <!-- Таблетка-«остров»: свёрнутая — статус; развёрнутая — действия с файлом,
-         прогресс выполнения и кнопка результата -->
+    <Window.Resources>
+        <!-- Вкладка шапки в духе Atoll: мягкая пилюля, активная — с подложкой -->
+        <Style x:Key="TabBtn" TargetType="RadioButton">
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="11" Padding="10,3" Background="Transparent">
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="12"
+                                       Foreground="#BFFFFFFF"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Плитка: скруглённая полупрозрачная подложка для блоков контента -->
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Background" Value="#14FFFFFF"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+    </Window.Resources>
+
+    <!-- Таблетка-«остров»: свёрнутая — часы и статус; развёрнутая — вкладки
+         Задача / Файлы / Настройки. Открывается по наведению, мягко сворачивается. -->
     <Border x:Name="Pill" CornerRadius="18" Padding="14,7"
             Background="#E6252525" BorderBrush="#3AFFFFFF" BorderThickness="1"
+            MouseEnter="Pill_MouseEnter"
             MouseLeftButtonDown="Pill_MouseLeftButtonDown"
             MouseLeftButtonUp="Pill_MouseLeftButtonUp"
             MouseMove="Pill_MouseMove">
         <StackPanel>
-            <!-- Свернутое состояние: статус-точка, часы и день недели,
-                 индикатор работающего скрипта -->
+            <!-- Свёрнутое состояние: часы и день недели, точка статуса,
+                 кольцо прогресса, пока идёт скрипт -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="ClockText" Text="--:--" Foreground="White" FontSize="13"
-                           VerticalAlignment="Center"/>
+                           FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <TextBlock x:Name="DotText" Text="●" Foreground="#FF4CAF50"
-                           FontSize="10" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                <TextBlock x:Name="BusyText" Text="⠋" Foreground="#FFFFC107" FontSize="13"
-                           VerticalAlignment="Center" Margin="7,0,0,0" Visibility="Collapsed"/>
+                           FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                <Grid x:Name="BusyRing" Width="14" Height="14" Margin="6,0,0,0"
+                      Visibility="Collapsed" VerticalAlignment="Center">
+                    <Ellipse Stroke="#33FFFFFF" StrokeThickness="2"/>
+                    <Path Stroke="#FFFFC107" StrokeThickness="2" StrokeStartLineCap="Round"
+                          Data="M7,1 A6,6 0 0 1 13,7" RenderTransformOrigin="0.5,0.5">
+                        <Path.RenderTransform>
+                            <RotateTransform x:Name="BusyRingSpin"/>
+                        </Path.RenderTransform>
+                    </Path>
+                </Grid>
             </StackPanel>
 
             <!-- Развёрнутое состояние -->
             <StackPanel x:Name="ExpandedPanel" Visibility="Collapsed" Margin="2,8,2,2">
-                <Grid>
-                    <TextBlock x:Name="StatusText" Foreground="White" FontSize="12"
-                               TextWrapping="Wrap" MaxWidth="420" Margin="0,0,30,0"/>
-                    <!-- Настройки самого острова (папка для перенесённых файлов) -->
-                    <Button Content="⚙" FontSize="11" Padding="4,1"
-                            HorizontalAlignment="Right" VerticalAlignment="Top"
-                            ToolTip="Настройки острова"
-                            Click="IslandSettingsButton_Click"/>
-                </Grid>
-                <StackPanel x:Name="ActionPanel" Margin="0,6,0,0"/>
-                <Button x:Name="OpenResultButton" Content="📄 Открыть результат"
-                        FontSize="11" Padding="8,3" Margin="0,8,0,0"
-                        HorizontalAlignment="Left"
-                        Visibility="Collapsed" Click="OpenResultButton_Click"/>
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="ExpandShift"/>
+                </StackPanel.RenderTransform>
 
-                <!-- Полка: быстрый доступ к файлам, сохранённым островом -->
-                <StackPanel x:Name="ShelfPanel" Margin="0,8,0,0" Visibility="Collapsed">
-                    <Grid>
-                        <TextBlock Text="Файлы острова" Foreground="#80FFFFFF" FontSize="11"
+                <!-- Шапка: вкладки слева, часы справа -->
+                <Grid Margin="0,0,0,6">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="TabTask" Style="{StaticResource TabBtn}"
+                                     Content="Задача" IsChecked="True" Checked="Tab_Checked"/>
+                        <RadioButton x:Name="TabFiles" Style="{StaticResource TabBtn}"
+                                     Content="Файлы" Checked="Tab_Checked"/>
+                        <RadioButton x:Name="TabSettings" Style="{StaticResource TabBtn}"
+                                     Content="Настройки" Checked="Tab_Checked"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ExpandedClock" Foreground="#80FFFFFF" FontSize="11"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- Задача: статус, выбор команды, кнопка результата -->
+                <StackPanel x:Name="TaskPage">
+                    <Border Style="{StaticResource Tile}">
+                        <TextBlock x:Name="StatusText" Foreground="White" FontSize="12"
+                                   TextWrapping="Wrap" MaxWidth="420"/>
+                    </Border>
+                    <StackPanel x:Name="ActionPanel" Margin="0,6,0,0"/>
+                    <Button x:Name="OpenResultButton" Content="📄 Открыть результат"
+                            FontSize="11" Padding="8,3" Margin="0,8,0,0"
+                            HorizontalAlignment="Left"
+                            Visibility="Collapsed" Click="OpenResultButton_Click"/>
+                </StackPanel>
+
+                <!-- Файлы: полка с быстрым доступом к сохранённым файлам -->
+                <StackPanel x:Name="FilesPage" Visibility="Collapsed">
+                    <Grid Margin="2,0,0,4">
+                        <TextBlock Text="Файлы острова" Foreground="#BFFFFFFF" FontSize="12"
                                    VerticalAlignment="Center"/>
                         <Button Content="📂" FontSize="10" Padding="4,0"
                                 HorizontalAlignment="Right"
                                 ToolTip="Открыть папку с файлами"
                                 Click="OpenInboxButton_Click"/>
                     </Grid>
-                    <WrapPanel x:Name="ShelfList" Margin="0,4,0,0" MaxWidth="430"/>
+                    <Border Style="{StaticResource Tile}">
+                        <WrapPanel x:Name="ShelfList" MaxWidth="430"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Настройки острова -->
+                <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Width="380">
+                    <TextBlock Text="Папка для перенесённых файлов:"
+                               Foreground="#BFFFFFFF" FontSize="12" Margin="2,0,0,6"/>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Обзор…" FontSize="11"
+                                Padding="8,3" Margin="6,0,0,0" Click="BrowseInbox_Click"/>
+                        <TextBox x:Name="InboxBox" FontSize="12" Padding="6,3"
+                                 Background="#1AFFFFFF" Foreground="White"
+                                 BorderBrush="#3AFFFFFF" CaretBrush="White"/>
+                    </DockPanel>
+                    <TextBlock Text="Файл, перенесённый на остров, сначала копируется сюда, отчёт строится уже по копии."
+                               Foreground="#80FFFFFF" FontSize="11" TextWrapping="Wrap"
+                               Margin="2,6,0,8"/>
+                    <Button Content="Сохранить" FontSize="11" Padding="14,4"
+                            HorizontalAlignment="Right" Click="SaveInbox_Click"/>
                 </StackPanel>
             </StackPanel>
         </StackPanel>
