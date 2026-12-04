@@ -692,7 +692,8 @@ namespace HotkeyApp
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = this,
                 ResizeMode = ResizeMode.NoResize,
-                Topmost = true
+                Topmost = true,
+                Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x1E))
             };
 
             var copy = new Button
