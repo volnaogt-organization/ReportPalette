@@ -24,8 +24,6 @@
                            VerticalAlignment="Center"/>
                 <TextBlock x:Name="BusyText" Text="⠋" Foreground="#FFFFC107" FontSize="13"
                            VerticalAlignment="Center" Margin="7,0,0,0" Visibility="Collapsed"/>
-                <TextBlock x:Name="IdleHintText" Text="  ·  перетащите сюда Excel с ДСЕ"
-                           Foreground="#80FFFFFF" FontSize="11" VerticalAlignment="Center"/>
             </StackPanel>
 
             <!-- Развёрнутое состояние -->
