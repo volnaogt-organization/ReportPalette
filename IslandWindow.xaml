@@ -6,53 +6,367 @@
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         SizeToContent="WidthAndHeight"
         AllowDrop="True"
+        MouseLeave="Window_MouseLeave"
         DragOver="Window_DragOver" DragLeave="Window_DragLeave" Drop="Window_Drop">
-    <!-- Таблетка-«остров»: свёрнутая — статус; развёрнутая — действия с файлом,
-         прогресс выполнения и кнопка результата -->
+    <Window.Resources>
+        <!-- Тёмная скруглённая кнопка — умолчание для всех Button острова -->
+        <Style TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="10" Background="#1AFFFFFF"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#44FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Слайдер в стиле острова: тонкий трек, белый бегунок,
+             клик по треку сразу прыгает к точке (IsMoveToPointEnabled +
+             TrackRepeatButton в шаблоне — обычный RepeatButton это игнорирует) -->
+        <Style TargetType="Slider">
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="AutoToolTipPlacement" Value="TopLeft"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid>
+                            <Border Height="4" CornerRadius="2" Background="#33FFFFFF"
+                                    VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.DecreaseLarge}"
+                                                  Background="Transparent" BorderThickness="0"/>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="{x:Static Slider.IncreaseLarge}"
+                                                  Background="Transparent" BorderThickness="0"/>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="14" Height="14">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Fill="White"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Вкладка шапки в духе Atoll: мягкая пилюля, активная — с подложкой -->
+        <Style x:Key="TabBtn" TargetType="RadioButton">
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="11" Padding="10,3" Background="Transparent">
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="12"
+                                       Foreground="#BFFFFFFF"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1AFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2EFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Плитка: скруглённая полупрозрачная подложка для блоков контента -->
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="Background" Value="#14FFFFFF"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+        <!-- Подпись-заголовок внутри плитки -->
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#80FFFFFF"/>
+            <Setter Property="FontSize" Value="10"/>
+        </Style>
+        <!-- Тёмное поле ввода -->
+        <Style x:Key="SoftBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#1AFFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#3AFFFFFF"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+    </Window.Resources>
+
+    <!-- Таблетка-«остров»: свёрнутая — часы и статус; развёрнутая — вкладки
+         Задача / Файлы / Настройки. Открывается по наведению, мягко сворачивается. -->
     <Border x:Name="Pill" CornerRadius="18" Padding="14,7"
             Background="#E6252525" BorderBrush="#3AFFFFFF" BorderThickness="1"
+            MouseEnter="Pill_MouseEnter"
             MouseLeftButtonDown="Pill_MouseLeftButtonDown"
             MouseLeftButtonUp="Pill_MouseLeftButtonUp"
             MouseMove="Pill_MouseMove">
         <StackPanel>
-            <!-- Свернутое состояние -->
+            <!-- Свёрнутое состояние: часы и день недели, точка статуса,
+                 кольцо прогресса, пока идёт скрипт -->
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="ClockText" Text="--:--" Foreground="White" FontSize="13"
+                           FontWeight="SemiBold" VerticalAlignment="Center"/>
                 <TextBlock x:Name="DotText" Text="●" Foreground="#FF4CAF50"
-                           FontSize="10" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                <TextBlock Text="ReportPalette" Foreground="White" FontSize="13"
-                           VerticalAlignment="Center"/>
-                <TextBlock x:Name="IdleHintText" Text="  ·  перетащите сюда Excel с ДСЕ"
-                           Foreground="#80FFFFFF" FontSize="11" VerticalAlignment="Center"/>
+                           FontSize="10" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                <Grid x:Name="BusyRing" Width="14" Height="14" Margin="6,0,0,0"
+                      Visibility="Collapsed" VerticalAlignment="Center">
+                    <Ellipse Stroke="#33FFFFFF" StrokeThickness="2"/>
+                    <Path Stroke="#FFFFC107" StrokeThickness="2" StrokeStartLineCap="Round"
+                          Data="M7,1 A6,6 0 0 1 13,7" RenderTransformOrigin="0.5,0.5">
+                        <Path.RenderTransform>
+                            <RotateTransform x:Name="BusyRingSpin"/>
+                        </Path.RenderTransform>
+                    </Path>
+                </Grid>
             </StackPanel>
 
             <!-- Развёрнутое состояние -->
             <StackPanel x:Name="ExpandedPanel" Visibility="Collapsed" Margin="2,8,2,2">
-                <Grid>
-                    <TextBlock x:Name="StatusText" Foreground="White" FontSize="12"
-                               TextWrapping="Wrap" MaxWidth="420" Margin="0,0,30,0"/>
-                    <!-- Настройки самого острова (папка для перенесённых файлов) -->
-                    <Button Content="⚙" FontSize="11" Padding="4,1"
-                            HorizontalAlignment="Right" VerticalAlignment="Top"
-                            ToolTip="Настройки острова"
-                            Click="IslandSettingsButton_Click"/>
-                </Grid>
-                <StackPanel x:Name="ActionPanel" Margin="0,6,0,0"/>
-                <Button x:Name="OpenResultButton" Content="📄 Открыть результат"
-                        FontSize="11" Padding="8,3" Margin="0,8,0,0"
-                        HorizontalAlignment="Left"
-                        Visibility="Collapsed" Click="OpenResultButton_Click"/>
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="ExpandShift"/>
+                </StackPanel.RenderTransform>
 
-                <!-- Полка: быстрый доступ к файлам, сохранённым островом -->
-                <StackPanel x:Name="ShelfPanel" Margin="0,8,0,0" Visibility="Collapsed">
-                    <Grid>
-                        <TextBlock Text="Файлы острова" Foreground="#80FFFFFF" FontSize="11"
+                <!-- Шапка: вкладки (время уже есть в свёрнутой строке выше) -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                    <RadioButton x:Name="TabTask" Style="{StaticResource TabBtn}"
+                                 Content="Задача" IsChecked="True" Checked="Tab_Checked"/>
+                    <RadioButton x:Name="TabFiles" Style="{StaticResource TabBtn}"
+                                 Content="Файлы" Checked="Tab_Checked"/>
+                    <RadioButton x:Name="TabWeather" Style="{StaticResource TabBtn}"
+                                 Content="Погода" Checked="Tab_Checked"/>
+                    <RadioButton x:Name="TabCalendar" Style="{StaticResource TabBtn}"
+                                 Content="Календарь" Checked="Tab_Checked"/>
+                    <RadioButton x:Name="TabSystem" Style="{StaticResource TabBtn}"
+                                 Content="Система" Checked="Tab_Checked"/>
+                    <RadioButton x:Name="TabSettings" Style="{StaticResource TabBtn}"
+                                 Content="Настройки" Checked="Tab_Checked"/>
+                </StackPanel>
+
+                <!-- Задача: статус, выбор команды, кнопка результата -->
+                <StackPanel x:Name="TaskPage">
+                    <Border Style="{StaticResource Tile}">
+                        <TextBlock x:Name="StatusText" Foreground="White" FontSize="12"
+                                   TextWrapping="Wrap" MaxWidth="420"/>
+                    </Border>
+                    <StackPanel x:Name="ActionPanel" Margin="0,6,0,0"/>
+                    <Button x:Name="OpenResultButton" Content="📄 Открыть результат"
+                            FontSize="11" Padding="8,3" Margin="0,8,0,0"
+                            HorizontalAlignment="Left"
+                            Visibility="Collapsed" Click="OpenResultButton_Click"/>
+                    <Button Content="🧮 Калькулятор" FontSize="11" Padding="8,3"
+                            Margin="0,8,0,0" HorizontalAlignment="Left"
+                            ToolTip="Отдельное окно, можно закрепить кнопкой 📌"
+                            Click="OpenCalculator_Click"/>
+                </StackPanel>
+
+                <!-- Файлы: полка с быстрым доступом к сохранённым файлам -->
+                <StackPanel x:Name="FilesPage" Visibility="Collapsed">
+                    <Grid Margin="2,0,0,4">
+                        <TextBlock Text="Файлы острова" Foreground="#BFFFFFFF" FontSize="12"
                                    VerticalAlignment="Center"/>
                         <Button Content="📂" FontSize="10" Padding="4,0"
                                 HorizontalAlignment="Right"
                                 ToolTip="Открыть папку с файлами"
                                 Click="OpenInboxButton_Click"/>
                     </Grid>
-                    <WrapPanel x:Name="ShelfList" Margin="0,4,0,0" MaxWidth="430"/>
+                    <Border Style="{StaticResource Tile}">
+                        <WrapPanel x:Name="ShelfList" MaxWidth="430"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Погода: Open-Meteo, без ключа -->
+                <StackPanel x:Name="WeatherPage" Visibility="Collapsed" Width="400">
+                    <DockPanel Margin="2,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="⟳" FontSize="13" Padding="8,1"
+                                Margin="6,0,0,0" ToolTip="Обновить" Click="RefreshWeather_Click"/>
+                        <TextBlock DockPanel.Dock="Left" Text="Город" Foreground="#BFFFFFFF"
+                                   FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="CityBox" Style="{StaticResource SoftBox}"
+                                 KeyDown="CityBox_KeyDown"/>
+                    </DockPanel>
+                    <TextBlock x:Name="WeatherStatus" Foreground="#80FFFFFF" FontSize="11"
+                               Margin="2,0,0,6" TextTrimming="CharacterEllipsis"/>
+                    <UniformGrid Columns="3">
+                        <Border Style="{StaticResource Tile}" Margin="0,0,4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="СЕЙЧАС"/>
+                                <TextBlock x:Name="NowTemp" Text="—" FontSize="24"
+                                           Foreground="White" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="NowDesc" Foreground="#BFFFFFFF" FontSize="11"
+                                           Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ВЕТЕР"/>
+                                <TextBlock x:Name="WindText" Text="—" FontSize="17"
+                                           Foreground="White" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="WindDir" Foreground="#BFFFFFFF" FontSize="11"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ВЛАЖНОСТЬ"/>
+                                <TextBlock x:Name="HumText" Text="—" FontSize="17"
+                                           Foreground="White" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="TodayMinMax" Foreground="#BFFFFFFF" FontSize="11"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+
+                <!-- Календарь: месяц + напоминания простыми словами -->
+                <StackPanel x:Name="CalendarPage" Visibility="Collapsed" Width="400">
+                    <Grid Margin="2,0,0,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="◀" FontSize="11" Padding="8,2" Click="PrevMonth_Click"/>
+                            <Button Content="▶" FontSize="11" Padding="8,2" Margin="4,0,0,0"
+                                    Click="NextMonth_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CalMonthTitle" Foreground="White" FontSize="13"
+                                   FontWeight="SemiBold" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                    <Border Style="{StaticResource Tile}" Padding="6">
+                        <UniformGrid x:Name="CalGrid" Columns="7"/>
+                    </Border>
+                    <TextBlock x:Name="ReminderDayTitle" Foreground="#BFFFFFFF" FontSize="12"
+                               Margin="2,8,0,4"/>
+                    <StackPanel x:Name="ReminderList"/>
+                    <DockPanel Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Right" Content="＋" FontSize="13" Padding="8,1"
+                                Margin="6,0,0,0" ToolTip="Добавить напоминание"
+                                Click="AddReminder_Click"/>
+                        <TextBox x:Name="ReminderBox" Style="{StaticResource SoftBox}"
+                                 KeyDown="ReminderBox_KeyDown"/>
+                    </DockPanel>
+                    <TextBlock Text="Например: «завтра 9:00 созвон» или «18:30 забрать заказ»"
+                               Foreground="#80FFFFFF" FontSize="11" Margin="2,4,0,0"/>
+                </StackPanel>
+
+                <!-- Система: процессор, память, диск -->
+                <StackPanel x:Name="SystemPage" Visibility="Collapsed" Width="400">
+                    <UniformGrid Columns="3">
+                        <Border Style="{StaticResource Tile}" Margin="0,0,4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ПРОЦЕССОР"/>
+                                <TextBlock x:Name="CpuText" Text="—" FontSize="20"
+                                           Foreground="White" Margin="0,4,0,6"/>
+                                <Grid Height="5">
+                                    <Border Background="#33FFFFFF" CornerRadius="2.5"/>
+                                    <Border Background="#FF4CAF50" CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="CpuBar" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ПАМЯТЬ"/>
+                                <TextBlock x:Name="MemText" Text="—" FontSize="20"
+                                           Foreground="White" Margin="0,4,0,6"/>
+                                <Grid Height="5">
+                                    <Border Background="#33FFFFFF" CornerRadius="2.5"/>
+                                    <Border Background="#FF9F0A" CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="MemBar" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="MemSub" Foreground="#80FFFFFF" FontSize="10"
+                                           Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ДИСК C:"/>
+                                <TextBlock x:Name="DiskText" Text="—" FontSize="20"
+                                           Foreground="White" Margin="0,4,0,6"/>
+                                <Grid Height="5">
+                                    <Border Background="#33FFFFFF" CornerRadius="2.5"/>
+                                    <Border Background="#64D2FF" CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="DiskBar" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="DiskSub" Foreground="#80FFFFFF" FontSize="10"
+                                           Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+
+                <!-- Настройки острова -->
+                <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Width="400">
+                    <TextBlock Text="Папка для перенесённых файлов:"
+                               Foreground="#BFFFFFFF" FontSize="12" Margin="2,0,0,6"/>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Обзор…" FontSize="11"
+                                Padding="8,3" Margin="6,0,0,0" Click="BrowseInbox_Click"/>
+                        <TextBox x:Name="InboxBox" Style="{StaticResource SoftBox}"/>
+                    </DockPanel>
+                    <TextBlock Text="Файл, перенесённый на остров, сначала копируется сюда, отчёт строится уже по копии."
+                               Foreground="#80FFFFFF" FontSize="11" TextWrapping="Wrap"
+                               Margin="2,6,0,8"/>
+                    <Button Content="Сохранить" FontSize="11" Padding="14,4"
+                            HorizontalAlignment="Right" Click="SaveInbox_Click"/>
+
+                    <!-- Внешний вид: цвет и прозрачность таблетки и раскрытого окна -->
+                    <TextBlock Text="Внешний вид" Foreground="#BFFFFFFF" FontSize="12"
+                               Margin="2,14,0,6"/>
+                    <Border Style="{StaticResource Tile}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Caption}" Text="ТАБЛЕТКА"/>
+                            <StackPanel x:Name="PillColors" Orientation="Horizontal"
+                                        Margin="0,6,0,2"/>
+                            <Slider x:Name="PillOpacity" Minimum="30" Maximum="100"
+                                    Margin="0,4,0,0" ToolTip="Прозрачность таблетки"
+                                    ValueChanged="PillOpacity_Changed"/>
+                            <TextBlock Style="{StaticResource Caption}" Text="РАСКРЫТОЕ ОКНО"
+                                       Margin="0,10,0,0"/>
+                            <StackPanel x:Name="ExpandedColors" Orientation="Horizontal"
+                                        Margin="0,6,0,2"/>
+                            <Slider x:Name="ExpandedOpacity" Minimum="30" Maximum="100"
+                                    Margin="0,4,0,0" ToolTip="Прозрачность раскрытого окна"
+                                    ValueChanged="ExpandedOpacity_Changed"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </StackPanel>
         </StackPanel>
