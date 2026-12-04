@@ -78,6 +78,7 @@ namespace HotkeyApp
                 SizeToContent = SizeToContent.WidthAndHeight,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Owner = owner,
+                Icon = owner?.Icon,
                 ResizeMode = ResizeMode.NoResize,
                 Topmost = true
             };

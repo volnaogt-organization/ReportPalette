@@ -66,6 +66,9 @@ namespace HotkeyApp
         private static string ModuleAppDir(ModuleDef d) => Path.Combine(ModuleDir(d), "app");
         public static string ModuleLogPath(ModuleDef d) => Path.Combine(ModuleDir(d), "logs", "module.log");
 
+        /// <summary>Маркер «модуль запущен с UTF-8-окружением» (появился вместе с фиксом кодировки).</summary>
+        private static string Utf8MarkerPath(ModuleDef d) => Path.Combine(ModuleDir(d), ".env-utf8");
+
         private static readonly HttpClient Http = CreateHttp();
         private static readonly HttpClient HttpShort = CreateHttp(TimeSpan.FromSeconds(2));
 
@@ -212,6 +215,15 @@ namespace HotkeyApp
                     await InstallOrUpdateLockedAsync(def, progress, ct); // сама запустит
                 else if (!await IsRunningAsync(def))
                     await StartAndWaitAsync(def, progress, ct);
+                else if (!File.Exists(Utf8MarkerPath(def)))
+                {
+                    // процесс модуля запущен ещё старой версией палитры (без UTF-8
+                    // в stdout): сброс кодировки не действует задним числом —
+                    // перезапускаем сервис, чтобы подхватил новое окружение
+                    progress?.Report($"[{def.DisplayName}] перезапуск (обновление окружения)…");
+                    StopModule(def.Name);
+                    await StartAndWaitAsync(def, progress, ct);
+                }
             }
             finally { sem.Release(); }
         }
@@ -352,6 +364,12 @@ namespace HotkeyApp
             var launcher = Path.Combine(appDir, "_rp_launch.py");
             File.WriteAllText(launcher, """
                 import os, sys
+                # stdout у модуля без консоли — ANSI-кодовая страница (charmap/cp1251),
+                # в которой нет псевдографики (├ └ ═ и т.п.). Без UTF-8 любой print
+                # с рамкой роняет обработку запроса: 'charmap' codec can't encode.
+                if hasattr(sys.stdout, "reconfigure"):
+                    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+                    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
                 _root = os.path.dirname(os.path.abspath(__file__))
                 sys.path.insert(0, _root)
                 _libs = os.path.join(_root, ".libs")
@@ -376,6 +394,10 @@ namespace HotkeyApp
             };
             psi.Environment["MODULE_ENTRY"] = def.Entry;
             psi.Environment["MODULE_PORT"] = def.Port.ToString();
+            // дублируем UTF-8 через окружение: вдруг print случится до reconfigure в загрузчике
+            psi.Environment["PYTHONIOENCODING"] = "utf-8";
+            // и UTF-8 mode целиком: покрывает open()/логи без явной кодировки
+            psi.Environment["PYTHONUTF8"] = "1";
             var ver = GetInstalledVersion(def);
             if (ver != null) psi.Environment["MODULE_VERSION"] = ver;
 
@@ -392,7 +414,11 @@ namespace HotkeyApp
             while (DateTime.UtcNow < deadline)
             {
                 ct.ThrowIfCancellationRequested();
-                if (await IsRunningAsync(def)) return;
+                if (await IsRunningAsync(def))
+                {
+                    try { File.WriteAllText(Utf8MarkerPath(def), "1"); } catch { }
+                    return;
+                }
                 if (p.HasExited)
                     throw new InvalidOperationException(
                         $"Сервис модуля {def.Name} завершился с кодом {p.ExitCode}. Лог: {ModuleLogPath(def)}");
