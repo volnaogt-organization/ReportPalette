@@ -105,6 +105,7 @@ namespace HotkeyApp
         {
             if (_appearanceInit) return;
             SaveIslandSettings(s => s.IslandPillOpacity = e.NewValue / 100.0);
+            if (!IsLoaded) return; 
             ApplyIslandAppearance();
         }
 
