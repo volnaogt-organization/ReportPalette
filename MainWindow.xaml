@@ -8,6 +8,10 @@
         WindowStyle="None"
         Icon="app.ico"
         Background="White"
+        AllowDrop="True"
+        DragOver="Window_DragOver"
+        DragLeave="Window_DragLeave"
+        Drop="Window_Drop"
         Deactivated="Window_Deactivated">
     <!-- Рамка вместо стандартного заголовка окна; перетаскивание — за пустой фон -->
     <Border x:Name="RootBorder" BorderBrush="#BBBBBB" BorderThickness="1"

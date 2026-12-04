@@ -15,58 +15,90 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TabControl Grid.Row="0">
+        <!-- Настройка хоткея (режим окна — кнопка 📌 на самой палитре) -->
+        <StackPanel Grid.Row="0" Margin="0,5,0,5">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Хоткей: " VerticalAlignment="Center" FontWeight="Bold"/>
+                <TextBox x:Name="HotkeyBox" Width="150" IsReadOnly="True"
+                         HorizontalContentAlignment="Center"
+                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
+                         ToolTip="Кликните сюда и нажмите желаемую комбинацию клавиш"/>
+                <TextBlock Text=" (кликните и нажмите клавиши)"
+                           VerticalAlignment="Center" Foreground="Gray" FontSize="10" Margin="5,0,0,0"/>
+            </StackPanel>
+            <CheckBox x:Name="IslandEnabledBox"
+                      Content="Остров сверху экрана (перенос Excel/файлов — отчёты из таблетки)"
+                      Margin="0,8,0,0"
+                      Checked="IslandEnabledBox_Changed" Unchecked="IslandEnabledBox_Changed"/>
+        </StackPanel>
 
-            <!-- ===================== Общие ===================== -->
-            <TabItem Header="Общие">
-                <StackPanel Margin="10">
+        <!-- Панель запуска: добавленные приложения + кнопка добавления -->
+        <GroupBox Grid.Row="1" Header="Панель запуска" Margin="0,5,0,5">
+            <DockPanel>
+                <Button DockPanel.Dock="Bottom" Content="+ Добавить приложение"
+                        Click="AddLaunchItem_Click" Margin="0,5,0,0"/>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="LaunchItemsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="{Binding Name}"
+                                            HorizontalAlignment="Left"
+                                            Click="LaunchItem_Click" Tag="{Binding}"/>
+                                    <Button Grid.Column="1" Content="✕" Width="24"
+                                            Click="RemoveLaunchItem_Click" Tag="{Binding}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </GroupBox>
 
-                    <!-- Хоткей вызова палитры -->
-                    <GroupBox Header="Хоткей" Padding="8" Margin="0,0,0,8">
-                        <StackPanel>
-                            <DockPanel>
-                                <TextBlock Text="Комбинация:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBox x:Name="HotkeyBox" Width="180" IsReadOnly="True"
-                                         HorizontalContentAlignment="Center"
-                                         PreviewKeyDown="HotkeyBox_PreviewKeyDown"
-                                         ToolTip="Кликните сюда и нажмите желаемую комбинацию клавиш"/>
-                            </DockPanel>
-                            <TextBlock Foreground="Gray" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"
-                                       Text="Кликните в поле и нажмите желаемые клавиши. Если комбинация занята системой или другой программой — подберите другую."/>
-                        </StackPanel>
-                    </GroupBox>
+        <!-- Модули: версии, статус, обновление из релизов GitHub -->
+        <GroupBox x:Name="ModulesBox" Grid.Row="2" Header="Модули" Margin="0,5,0,5">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal"
+                            HorizontalAlignment="Right" Margin="0,5,0,0">
+                    <Button Content="Проверить релизы" Click="RefreshModules_Click" Margin="0,0,5,0"/>
+                    <Button Content="Обновить всё" Click="UpdateAllModules_Click"/>
+                </StackPanel>
+                <ItemsControl x:Name="ModuleList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Title}"
+                                           FontWeight="Bold" VerticalAlignment="Center"
+                                           Margin="0,0,8,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Info}"
+                                           Foreground="Gray" FontSize="11"
+                                           VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <Button Grid.Column="2" Content="Обновить"
+                                        Tag="{Binding Name}" Click="UpdateModule_Click"
+                                        Visibility="{Binding HasModule, Converter={StaticResource BoolToVis}}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+        </GroupBox>
 
-                    <!-- Режим окна (то же, что кнопка 📌 на палитре) -->
-                    <GroupBox Header="Поведение окна" Padding="8" Margin="0,0,0,8">
-                        <StackPanel>
-                            <CheckBox x:Name="ChkTopmost" Content="Поверх других окон"
-                                      Checked="BehaviorCheck_Changed" Unchecked="BehaviorCheck_Changed"/>
-                            <CheckBox x:Name="ChkStayOpen" Content="Не скрывать при потере фокса"
-                                      Margin="0,4,0,0"
-                                      Checked="BehaviorCheck_Changed" Unchecked="BehaviorCheck_Changed"/>
-                            <TextBlock Foreground="Gray" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"
-                                       Text="Те же переключатели, что у кнопки 📌 на палитре: закреплённая палитра держится поверх окон и не прячется при клике в сторону."/>
-                        </StackPanel>
-                    </GroupBox>
-
-                    <!-- Автозапуск и отчёт по умолчанию -->
-                    <GroupBox Header="Запуск" Padding="8">
-                        <StackPanel>
-                            <CheckBox x:Name="ChkAutostart" Content="Запускать вместе с Windows"
-                                      Checked="Autostart_Changed" Unchecked="Autostart_Changed"/>
-                            <DockPanel Margin="0,8,0,0">
-                                <TextBlock Text="Отчёт по умолчанию:" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <ComboBox x:Name="DefaultProgramBox" Width="100"
-                                          SelectionChanged="DefaultProgram_Changed">
-                                    <ComboBoxItem Content="1010" Tag="1010"/>
-                                    <ComboBoxItem Content="2012" Tag="2012"/>
-                                </ComboBox>
-                            </DockPanel>
-                            <TextBlock Foreground="Gray" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"
-                                       Text="Какая программа используется, когда в палитре введены только ДСЕ без явного указания 1010/2012."/>
-                        </StackPanel>
-                    </GroupBox>
-
+        <!-- Обновление самой программы из релизов GitHub -->
+        <GroupBox x:Name="AppUpdateBox" Grid.Row="3" Header="Обновление программы" Margin="0,5,0,5">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                    <Button Content="Проверить" Click="CheckAppUpdate_Click" Margin="0,0,5,0"/>
+                    <Button x:Name="UpdateAppButton" Content="Обновить"
+                            Click="UpdateApp_Click" IsEnabled="False"/>
                 </StackPanel>
             </TabItem>
 
