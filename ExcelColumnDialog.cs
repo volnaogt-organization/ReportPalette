@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace HotkeyApp
 {
@@ -80,7 +81,8 @@ namespace HotkeyApp
                 Owner = owner,
                 Icon = owner?.Icon,
                 ResizeMode = ResizeMode.NoResize,
-                Topmost = true
+                Topmost = true,
+                Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x1E))
             };
 
             async Task LoadColumnsAsync(string sheet)

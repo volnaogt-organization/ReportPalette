@@ -5,7 +5,7 @@
         Width="520" Height="580"
         WindowStartupLocation="CenterOwner"
         Icon="app.ico"
-        Background="White">
+        Background="#F21E1E1E" Foreground="White">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
     </Window.Resources>
@@ -44,6 +44,10 @@
                             <CheckBox x:Name="ChkStayOpen" Content="Не скрывать при потере фокса"
                                       Margin="0,4,0,0"
                                       Checked="BehaviorCheck_Changed" Unchecked="BehaviorCheck_Changed"/>
+                            <CheckBox x:Name="IslandEnabledBox"
+                                      Content="Остров сверху экрана (перенос Excel/файлов — отчёты из таблетки)"
+                                      Margin="0,4,0,0"
+                                      Checked="IslandEnabledBox_Changed" Unchecked="IslandEnabledBox_Changed"/>
                             <TextBlock Foreground="Gray" FontSize="10" TextWrapping="Wrap" Margin="0,5,0,0"
                                        Text="Те же переключатели, что у кнопки 📌 на палитре: закреплённая палитра держится поверх окон и не прячется при клике в сторону."/>
                         </StackPanel>

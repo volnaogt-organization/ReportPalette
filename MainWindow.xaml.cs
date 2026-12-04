@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -19,6 +20,9 @@ namespace HotkeyApp
     /// вне него, либо закрепляется кнопкой 📌 на самой палитре. Все остальные
     /// настройки — в отдельном окне SettingsWindow (кнопка ⚙ или команда
     /// «Настройки»).
+    ///
+    /// Drag-and-drop: перенос файла/папки с рабочего стола или из Проводника
+    /// на окно палитры открывает подтверждение выдачи доступа к директории.
     /// </summary>
     public partial class MainWindow : Window
     {
@@ -36,6 +40,11 @@ namespace HotkeyApp
         /// <summary>Открыт модальный диалог (файл, лист/столбец) — палитру не прятать.</summary>
         private bool _modalOpen;
 
+        /// <summary>Пользователь навигировал по списку стрелками — Enter берёт выбранный пункт.</summary>
+        private bool _listNavigated;
+
+        private bool _isDragging; // чтобы окно не пряталось во время переноса файла (drag-and-drop)
+
         [DllImport("user32.dll")]
         private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
 
@@ -52,6 +61,7 @@ namespace HotkeyApp
         private DateTime _lastActivateTime = DateTime.MinValue;
         private SettingsWindow? _settingsWindow;
         private TrayIconService? _tray;
+        private IslandWindow? _island; // таблетка сверху экрана (drag-and-drop отчётов)
 
         public MainWindow()
         {
@@ -62,6 +72,7 @@ namespace HotkeyApp
             _source.AddHook(HwndHook);
 
             ApplyWindowModeFromSettings();
+            ApplyIslandFromSettings(); // остров: таблетка сверху экрана (вкл/выкл — в настройках)
 
             // Автозагрузка: приводим реестр в соответствие с настройкой
             // (могла быть импортирована хеш-строкой или сброшена вручную)
@@ -150,6 +161,7 @@ namespace HotkeyApp
         public void ReloadModuleCommands()
         {
             _moduleCommands = ModuleCatalog.LoadCommands();
+            _island?.RefreshCommands(); // и остров видит те же команды
             if (IsLoaded) UpdateCommandPalette();
         }
 
@@ -192,6 +204,7 @@ namespace HotkeyApp
             UnregisterHotKey(handle, HOTKEY_ID);
             _source?.RemoveHook(HwndHook);
             _settingsWindow?.Close();
+            _island?.Close();
             _tray?.Dispose();
             ModuleManager.StopAll(); // гасим локальные сервисы модулей
             base.OnClosed(e);
@@ -268,6 +281,23 @@ namespace HotkeyApp
             UpdatePinButton();
         }
 
+        /// <summary>Показывает или убирает остров по настройке (переключатель в ⚙).</summary>
+        public void ApplyIslandFromSettings()
+        {
+            if (_settings.IslandEnabled)
+            {
+                if (_island == null || !_island.IsLoaded)
+                    _island = new IslandWindow();
+                if (!_island.IsVisible)
+                    _island.Show();
+            }
+            else
+            {
+                _island?.Close();
+                _island = null;
+            }
+        }
+
         // ---------------- Пин (закрепить поверх окон) ----------------
 
         private void PinButton_Click(object sender, RoutedEventArgs e)
@@ -291,7 +321,7 @@ namespace HotkeyApp
 
         private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettings();
 
-        private void OpenSettings()
+        public void OpenSettings()
         {
             if (_settingsWindow == null || !_settingsWindow.IsLoaded)
             {
@@ -321,6 +351,10 @@ namespace HotkeyApp
 
         private void Window_Deactivated(object sender, EventArgs e)
         {
+            // Не прячем палитру, пока идёт перенос файла (drag-and-drop)
+            if (_isDragging)
+                return;
+
             // Не прячем палитру, пока открыт модальный диалог или окно настроек
             if (_modalOpen)
                 return;
@@ -336,6 +370,59 @@ namespace HotkeyApp
                 return;
 
             HidePalette();
+        }
+
+        // ---------------- Drag-and-drop: выдача доступа к директории ----------------
+
+        private void Window_DragOver(object sender, DragEventArgs e)
+        {
+            _isDragging = true;
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop)
+                ? DragDropEffects.Copy
+                : DragDropEffects.None;
+            e.Handled = true;
+        }
+
+        private void Window_DragLeave(object sender, DragEventArgs e)
+        {
+            // Перенос ушёл за пределы окна без Drop — сбрасываем флаг,
+            // иначе окно перестанет прятаться при потере фокуса.
+            _isDragging = false;
+        }
+
+        private void Window_Drop(object sender, DragEventArgs e)
+        {
+            _isDragging = false;
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+
+            var paths = (string[])e.Data.GetData(DataFormats.FileDrop);
+            if (paths == null || paths.Length == 0) return;
+
+            // файл -> его директория, папка -> сама папка
+            string dir = paths.Length == 1
+                ? (Directory.Exists(paths[0]) ? paths[0] : Path.GetDirectoryName(paths[0]) ?? "")
+                : Path.GetDirectoryName(paths[0]) ?? "";
+
+            if (dir.Length == 0 || !Directory.Exists(dir)) return;
+
+            // Всплывающее окно-подтверждение — «даёт доступ» к директории
+            _modalOpen = true; // диалог крадёт фокус — палитру не прячем
+            try
+            {
+                var result = MessageBox.Show(
+                    $"Выдать доступ приложению к директории?\n\n{dir}",
+                    "Разрешить доступ", MessageBoxButton.OKCancel,
+                    MessageBoxImage.Question, MessageBoxResult.Cancel);
+
+                if (result != MessageBoxResult.OK) return;
+
+                _settings.AllowedDirectory = dir;
+                SettingsService.Save(_settings);
+                StatusText.Text = $"Доступ к директории выдан: {dir}";
+                MessageBox.Show($"Доступ к директории выдан:\n{dir}",
+                                "ReportPalette", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            finally { _modalOpen = false; }
         }
 
         // ---------------- Список команд + выполнение ----------------
@@ -857,7 +944,6 @@ namespace HotkeyApp
                                 "Ошибка", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
-
 
         public static void LaunchProcess(string path, string arguments)
         {
