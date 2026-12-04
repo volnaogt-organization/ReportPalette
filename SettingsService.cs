@@ -76,6 +76,13 @@ namespace HotkeyApp
         [JsonPropertyName("notifyOnResult")] public bool NotifyOnResult { get; set; } = true;
     }
 
+    /// <summary>Напоминание острова (вкладка «Календарь»).</summary>
+    public class IslandReminder
+    {
+        [JsonPropertyName("at")] public DateTime At { get; set; }
+        [JsonPropertyName("text")] public string Text { get; set; } = "";
+    }
+
     /// <summary>Настройки пользователя, сохраняемые в JSON-файл.</summary>
     public class AppSettings
     {
@@ -92,6 +99,12 @@ namespace HotkeyApp
         /// <summary>Папка, куда остров сохраняет перенесённые файлы
         /// (пусто — %LOCALAPPDATA%\ReportPalette\inbox).</summary>
         [JsonPropertyName("islandInboxDir")] public string IslandInboxDir { get; set; } = "";
+
+        /// <summary>Город для вкладки «Погода» острова.</summary>
+        [JsonPropertyName("islandWeatherCity")] public string IslandWeatherCity { get; set; } = "";
+
+        /// <summary>Напоминания с вкладки «Календарь» острова.</summary>
+        [JsonPropertyName("islandReminders")] public List<IslandReminder> IslandReminders { get; set; } = new();
 
         /// <summary>Версия схемы конфига. Отсутствие поля при загрузке = v1.</summary>
         [JsonPropertyName("version")] public int Version { get; set; } = 2;

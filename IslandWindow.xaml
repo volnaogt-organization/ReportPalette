@@ -38,6 +38,20 @@
             <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="Padding" Value="10,8"/>
         </Style>
+        <!-- Подпись-заголовок внутри плитки -->
+        <Style x:Key="Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#80FFFFFF"/>
+            <Setter Property="FontSize" Value="10"/>
+        </Style>
+        <!-- Тёмное поле ввода -->
+        <Style x:Key="SoftBox" TargetType="TextBox">
+            <Setter Property="Background" Value="#1AFFFFFF"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="BorderBrush" Value="#3AFFFFFF"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
     </Window.Resources>
 
     <!-- Таблетка-«остров»: свёрнутая — часы и статус; развёрнутая — вкладки
@@ -81,6 +95,12 @@
                                      Content="Задача" IsChecked="True" Checked="Tab_Checked"/>
                         <RadioButton x:Name="TabFiles" Style="{StaticResource TabBtn}"
                                      Content="Файлы" Checked="Tab_Checked"/>
+                        <RadioButton x:Name="TabWeather" Style="{StaticResource TabBtn}"
+                                     Content="Погода" Checked="Tab_Checked"/>
+                        <RadioButton x:Name="TabCalendar" Style="{StaticResource TabBtn}"
+                                     Content="Календарь" Checked="Tab_Checked"/>
+                        <RadioButton x:Name="TabSystem" Style="{StaticResource TabBtn}"
+                                     Content="Система" Checked="Tab_Checked"/>
                         <RadioButton x:Name="TabSettings" Style="{StaticResource TabBtn}"
                                      Content="Настройки" Checked="Tab_Checked"/>
                     </StackPanel>
@@ -116,16 +136,144 @@
                     </Border>
                 </StackPanel>
 
+                <!-- Погода: Open-Meteo, без ключа -->
+                <StackPanel x:Name="WeatherPage" Visibility="Collapsed" Width="400">
+                    <DockPanel Margin="2,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="⟳" FontSize="13" Padding="8,1"
+                                Margin="6,0,0,0" ToolTip="Обновить" Click="RefreshWeather_Click"/>
+                        <TextBlock DockPanel.Dock="Left" Text="Город" Foreground="#BFFFFFFF"
+                                   FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox x:Name="CityBox" Style="{StaticResource SoftBox}"
+                                 KeyDown="CityBox_KeyDown"/>
+                    </DockPanel>
+                    <TextBlock x:Name="WeatherStatus" Foreground="#80FFFFFF" FontSize="11"
+                               Margin="2,0,0,6" TextTrimming="CharacterEllipsis"/>
+                    <UniformGrid Columns="3">
+                        <Border Style="{StaticResource Tile}" Margin="0,0,4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="СЕЙЧАС"/>
+                                <TextBlock x:Name="NowTemp" Text="—" FontSize="24"
+                                           Foreground="White" Margin="0,4,0,0"/>
+                                <TextBlock x:Name="NowDesc" Foreground="#BFFFFFFF" FontSize="11"
+                                           Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ВЕТЕР"/>
+                                <TextBlock x:Name="WindText" Text="—" FontSize="17"
+                                           Foreground="White" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="WindDir" Foreground="#BFFFFFFF" FontSize="11"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ВЛАЖНОСТЬ"/>
+                                <TextBlock x:Name="HumText" Text="—" FontSize="17"
+                                           Foreground="White" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="TodayMinMax" Foreground="#BFFFFFFF" FontSize="11"
+                                           Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+
+                <!-- Календарь: месяц + напоминания простыми словами -->
+                <StackPanel x:Name="CalendarPage" Visibility="Collapsed" Width="400">
+                    <Grid Margin="2,0,0,4">
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="◀" FontSize="11" Padding="8,2" Click="PrevMonth_Click"/>
+                            <Button Content="▶" FontSize="11" Padding="8,2" Margin="4,0,0,0"
+                                    Click="NextMonth_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="CalMonthTitle" Foreground="White" FontSize="13"
+                                   FontWeight="SemiBold" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Grid>
+                    <Border Style="{StaticResource Tile}" Padding="6">
+                        <UniformGrid x:Name="CalGrid" Columns="7"/>
+                    </Border>
+                    <TextBlock x:Name="ReminderDayTitle" Foreground="#BFFFFFFF" FontSize="12"
+                               Margin="2,8,0,4"/>
+                    <StackPanel x:Name="ReminderList"/>
+                    <DockPanel Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Right" Content="＋" FontSize="13" Padding="8,1"
+                                Margin="6,0,0,0" ToolTip="Добавить напоминание"
+                                Click="AddReminder_Click"/>
+                        <TextBox x:Name="ReminderBox" Style="{StaticResource SoftBox}"
+                                 KeyDown="ReminderBox_KeyDown"/>
+                    </DockPanel>
+                    <TextBlock Text="Например: «завтра 9:00 созвон» или «18:30 забрать заказ»"
+                               Foreground="#80FFFFFF" FontSize="11" Margin="2,4,0,0"/>
+                </StackPanel>
+
+                <!-- Система: процессор, память, диск -->
+                <StackPanel x:Name="SystemPage" Visibility="Collapsed" Width="400">
+                    <UniformGrid Columns="3">
+                        <Border Style="{StaticResource Tile}" Margin="0,0,4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ПРОЦЕССОР"/>
+                                <TextBlock x:Name="CpuText" Text="—" FontSize="20"
+                                           Foreground="White" Margin="0,4,0,6"/>
+                                <Grid Height="5">
+                                    <Border Background="#33FFFFFF" CornerRadius="2.5"/>
+                                    <Border Background="#FF4CAF50" CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="CpuBar" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ПАМЯТЬ"/>
+                                <TextBlock x:Name="MemText" Text="—" FontSize="20"
+                                           Foreground="White" Margin="0,4,0,6"/>
+                                <Grid Height="5">
+                                    <Border Background="#33FFFFFF" CornerRadius="2.5"/>
+                                    <Border Background="#FF9F0A" CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="MemBar" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="MemSub" Foreground="#80FFFFFF" FontSize="10"
+                                           Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tile}" Margin="4,0,0,0">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Caption}" Text="ДИСК C:"/>
+                                <TextBlock x:Name="DiskText" Text="—" FontSize="20"
+                                           Foreground="White" Margin="0,4,0,6"/>
+                                <Grid Height="5">
+                                    <Border Background="#33FFFFFF" CornerRadius="2.5"/>
+                                    <Border Background="#64D2FF" CornerRadius="2.5"
+                                            RenderTransformOrigin="0,0.5">
+                                        <Border.RenderTransform>
+                                            <ScaleTransform x:Name="DiskBar" ScaleX="0"/>
+                                        </Border.RenderTransform>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="DiskSub" Foreground="#80FFFFFF" FontSize="10"
+                                           Margin="0,5,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+                </StackPanel>
+
                 <!-- Настройки острова -->
-                <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Width="380">
+                <StackPanel x:Name="SettingsPage" Visibility="Collapsed" Width="400">
                     <TextBlock Text="Папка для перенесённых файлов:"
                                Foreground="#BFFFFFFF" FontSize="12" Margin="2,0,0,6"/>
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="Обзор…" FontSize="11"
                                 Padding="8,3" Margin="6,0,0,0" Click="BrowseInbox_Click"/>
-                        <TextBox x:Name="InboxBox" FontSize="12" Padding="6,3"
-                                 Background="#1AFFFFFF" Foreground="White"
-                                 BorderBrush="#3AFFFFFF" CaretBrush="White"/>
+                        <TextBox x:Name="InboxBox" Style="{StaticResource SoftBox}"/>
                     </DockPanel>
                     <TextBlock Text="Файл, перенесённый на остров, сначала копируется сюда, отчёт строится уже по копии."
                                Foreground="#80FFFFFF" FontSize="11" TextWrapping="Wrap"

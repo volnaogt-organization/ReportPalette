@@ -98,6 +98,11 @@ namespace HotkeyApp
             var text = $"{char.ToUpper(day[0])}{day.Substring(1)} {now:HH:mm}";
             ClockText.Text = text;
             ExpandedClock.Text = text;
+
+            SampleSystem(); // дельты ЦП считаются между тиками — сэмплим всегда
+            if (SystemPage.Visibility == Visibility.Visible)
+                UpdateSystemPage();
+            CheckReminders();
         }
 
         /// <summary>Начало/конец работы скрипта: янтарная точка + вращающееся
@@ -304,10 +309,16 @@ namespace HotkeyApp
             if (TaskPage == null) return; // выстреливает ещё при InitializeComponent
             TaskPage.Visibility = TabTask.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             FilesPage.Visibility = TabFiles.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            WeatherPage.Visibility = TabWeather.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            CalendarPage.Visibility = TabCalendar.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            SystemPage.Visibility = TabSystem.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             SettingsPage.Visibility = TabSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
 
             if (TabFiles.IsChecked == true) RefreshShelf();
             if (TabSettings.IsChecked == true) InboxBox.Text = CurrentInboxDir();
+            if (TabWeather.IsChecked == true) EnsureWeather();
+            if (TabCalendar.IsChecked == true) BuildCalendar();
+            if (TabSystem.IsChecked == true) UpdateSystemPage();
         }
 
         // ---------------- Drag-and-drop файлов ----------------
